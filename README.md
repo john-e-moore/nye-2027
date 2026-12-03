@@ -34,3 +34,27 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Photo slideshow Preview
+
+The invitation links to `/photos` for guest uploads. The host can review the queue at
+`/photos/host` and open the TV player at `/slideshow`. The same host session works on both
+pages. The player loops through approved photos and checks for additions at the end of each loop.
+
+For a Vercel Preview, connect a dedicated **private** Blob store and add these variables
+for the feature branch:
+
+| Variable | Value |
+| --- | --- |
+| `PHOTO_BLOB_READ_WRITE_TOKEN` | Read/write token from the private Preview store |
+| `PHOTO_PARTY_CODE` | Shared code for guest uploads |
+| `PHOTO_HOST_PASSWORD` | Separate password for the review queue and slideshow |
+| `PHOTO_SESSION_SECRET` | Random secret used to sign guest and host sessions |
+
+For local testing, put the same four variables in an ignored `.env.local` file and restart
+the dev server. Uploads go directly to Blob, so local testing can use the private Preview
+store without a public callback URL. The feature is disabled on Vercel Production.
+
+Guests can send JPEG, PNG, WebP, AVIF, and HEIC/HEIF photos, up to 20 MiB per photo.
+Pending files are visible to the host. Approval makes a resized JPEG with metadata stripped,
+and the original is removed after approval or rejection. The slideshow uses only approved JPEGs.
