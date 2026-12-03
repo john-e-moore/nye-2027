@@ -37,7 +37,6 @@ export default function Home() {
             <h1 id="party-title">Stoop<br /><em>Years Eve</em></h1>
             <p className="welcome">
               Come dressed up, get cozy, and ring in 2027 with us.
-              We’ll have a drink waiting for you.
             </p>
             <Countdown startsAt={partyStart} />
             <a className="details-link label" href="#details">Party details</a>
@@ -83,7 +82,7 @@ export default function Home() {
             ))}
             <div className="bring">
               <h3 className="label">What to bring</h3>
-              <p>A drink or a food you can eat with your hands.</p>
+              <p>A drink or easy to eat food.</p>
             </div>
           </div>
         </section>
@@ -111,8 +110,8 @@ export default function Home() {
         <StoopIcon className="footer-stoop" />
         <p>See you on the stoop.</p>
         <div className="footer-links">
-          <a className="label" href="https://partiful.com/e/md4ET9CCLI2zY3g8QhVI?c=lyiNT65o">
-            View the Partiful invite
+          <a className="label" href="https://partiful.com/">
+            RSVP on Partiful
           </a>
           <a className="label" href="#top">Back to top</a>
         </div>
