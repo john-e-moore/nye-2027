@@ -46,52 +46,17 @@ a {
   margin-inline: auto;
 }
 
-.label,
-.wordmark,
-.site-header nav {
+.invitation-page {
+  padding-top: clamp(1rem, 3vw, 2.5rem);
+}
+
+.label {
   font-weight: 700;
   font-size: 0.875rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
-.site-header {
-  min-height: 5.1rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
-  padding-block: 1rem;
-}
-
-.site-header a {
-  text-decoration: none;
-}
-
-.wordmark {
-  display: inline-flex;
-  gap: 0.65rem;
-  align-items: center;
-}
-
-.wordmark span {
-  color: var(--silver);
-  font-size: 1.2rem;
-}
-
-.site-header nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem clamp(1rem, 2.8vw, 2.5rem);
-}
-
-.site-header nav a {
-  color: var(--muted);
-  padding-block: 0.5rem;
-}
-
-.site-header nav a:hover,
 .site-footer a:hover {
   color: var(--foreground);
   text-decoration: underline;
@@ -140,8 +105,7 @@ a {
   content: "";
 }
 
-.hero:not(:has(.disco-canvas[data-ready]))::after,
-.hero:has(.disco-paused)::after {
+.hero:not(:has(.disco-canvas[data-ready]))::after {
   animation-play-state: paused;
 }
 
@@ -163,10 +127,10 @@ a {
   color: var(--silver);
 }
 
-.invitation span {
+.invitation-stoop {
   width: 1.35rem;
-  height: 1px;
-  background: currentColor;
+  height: 1.35rem;
+  flex-shrink: 0;
 }
 
 .hero h1 {
@@ -185,6 +149,45 @@ a {
   color: var(--silver);
   font-size: 1.0625rem;
   line-height: 1.65;
+}
+
+.countdown {
+  width: min(100%, 20rem);
+  margin-top: 1.45rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--line);
+}
+
+.countdown .label,
+.countdown-units dt {
+  color: var(--muted);
+}
+
+.countdown-units {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.25rem;
+  margin-top: 0.55rem;
+}
+
+.countdown-units > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.countdown-units > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.countdown-units dt {
+  font-size: 0.875rem;
+}
+
+.countdown-units dd {
+  font: 400 clamp(1.6rem, 3.8vw, 2.1rem) / 1 var(--display);
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .details-link {
@@ -219,10 +222,6 @@ a {
   background: url("/disco-ball.webp") center / contain no-repeat;
 }
 
-.disco-canvas:not([data-ready]) ~ .motion-toggle {
-  visibility: hidden;
-}
-
 .disco-wire {
   position: absolute;
   inset: 0 auto auto 50%;
@@ -236,45 +235,10 @@ a {
   top: min(29%, 10.3rem);
   left: 26.5%;
   z-index: 2;
-  color: white;
-  font-size: clamp(1.85rem, 4.3vw, 4.3rem);
-  line-height: 1;
-  text-shadow: 0 0 0.7rem #eeedff, 0 0 2rem #eeedff;
+  width: clamp(1.85rem, 4.3vw, 4.3rem);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, #fff 0%, #efebfa65 18%, #efebfa1a 38%, transparent 68%);
   pointer-events: none;
-}
-
-.motion-toggle {
-  position: absolute;
-  z-index: 2;
-  right: 1.5rem;
-  bottom: 1.5rem;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  background: #151417cc;
-  color: var(--silver);
-  border: 1px solid #aaa3b577;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.motion-toggle:hover {
-  color: white;
-  border-color: currentColor;
-}
-
-.pause-icon {
-  width: 0.52rem;
-  height: 0.7rem;
-  border-inline: 2px solid currentColor;
-}
-
-.play-icon {
-  border-block: 0.38rem solid transparent;
-  border-left: 0.58rem solid currentColor;
-  margin-left: 0.13rem;
 }
 
 .details {
@@ -323,11 +287,16 @@ a {
   gap: 2.5rem;
 }
 
-.section-sparkle {
+.section-stoop,
+.footer-stoop {
   display: block;
-  margin-bottom: 0.85rem;
+  width: 1.55rem;
+  height: 1.55rem;
   color: var(--silver);
-  font-size: 1.25rem;
+}
+
+.section-stoop {
+  margin-bottom: 0.85rem;
 }
 
 .section h2 {
@@ -404,10 +373,8 @@ a {
   padding: 3.5rem 0;
 }
 
-.footer-sparkle {
-  display: block;
-  color: var(--silver);
-  font-size: 1.5rem;
+.footer-stoop {
+  margin-inline: auto;
 }
 
 .site-footer p {
@@ -459,11 +426,6 @@ a {
     width: calc(100% - 2rem);
   }
 
-  .site-header {
-    justify-content: center;
-    padding-block: 0.95rem 0.6rem;
-  }
-
   .hero {
     grid-template-columns: minmax(0, 1fr);
     background:
@@ -485,7 +447,8 @@ a {
     justify-content: center;
   }
 
-  .welcome {
+  .welcome,
+  .countdown {
     margin-inline: auto;
   }
 
@@ -507,11 +470,6 @@ a {
   .disco-glint {
     top: 24%;
     left: calc(50% - min(20vw, 5.2rem));
-  }
-
-  .motion-toggle {
-    right: 0.8rem;
-    bottom: 0.5rem;
   }
 
   .details dl,
@@ -556,7 +514,4 @@ a {
     animation: none;
   }
 
-  .motion-toggle {
-    display: none;
-  }
 }
