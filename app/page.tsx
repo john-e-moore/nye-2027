@@ -91,7 +91,7 @@ export default function Home() {
         <section id="activities" className="section section-grid" aria-labelledby="activities-title">
           <div className="section-intro">
             <StoopIcon className="section-stoop" />
-            <h2 id="activities-title">Around the <em>stoop</em></h2>
+            <h2 id="activities-title">At the <em>party</em></h2>
           </div>
           <div className="activities">
             <div className="activity">
