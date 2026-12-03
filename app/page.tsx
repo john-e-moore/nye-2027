@@ -110,7 +110,12 @@ export default function Home() {
       <footer className="site-footer frame">
         <StoopIcon className="footer-stoop" />
         <p>See you on the stoop.</p>
-        <a className="label" href="#top">Back to top</a>
+        <div className="footer-links">
+          <a className="label" href="https://partiful.com/e/md4ET9CCLI2zY3g8QhVI?c=lyiNT65o">
+            View the Partiful invite
+          </a>
+          <a className="label" href="#top">Back to top</a>
+        </div>
       </footer>
     </>
   );
