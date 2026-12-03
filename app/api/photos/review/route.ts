@@ -12,13 +12,17 @@ export async function POST(request: Request) {
   if (unauthorized) return unauthorized;
 
   const body = await readBody(request);
-  const id = typeof body?.filename === "string" ? pendingId(body.filename) : undefined;
-  if (!id || (body.action !== "approve" && body.action !== "remove")) {
+  const filename = body?.filename;
+  const action = body?.action;
+  if (typeof filename !== "string" || (action !== "approve" && action !== "remove")) {
     return json({ error: "Choose a photo and review action." }, 400);
   }
 
+  const id = pendingId(filename);
+  if (!id) return json({ error: "Invalid photo filename." }, 400);
+
   try {
-    const found = await reviewPhoto(id, body.filename, body.action === "approve");
+    const found = await reviewPhoto(id, filename, action === "approve");
     if (!found) return json({ error: "This photo is no longer in the queue." }, 404);
     return json({ photos: await pendingPhotos() });
   } catch (error) {

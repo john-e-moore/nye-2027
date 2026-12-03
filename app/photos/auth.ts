@@ -55,8 +55,8 @@ export async function requireSession(role: Role) {
   if (!(await hasSession(role))) return json({ error: "Please sign in to continue." }, 401);
 }
 
-export async function readBody(request: Request) {
+export async function readBody(request: Request): Promise<Record<string, unknown> | null> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return null;
   const value = await request.json().catch(() => null);
-  return value && typeof value === "object" ? value : null;
+  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
