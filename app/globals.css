@@ -460,18 +460,20 @@ a {
   }
 
   .disco {
+    width: min(94%, 23rem);
+    aspect-ratio: 4 / 3;
+    margin-inline: auto;
     place-items: start center;
-    height: clamp(12rem, 55vw, 16.2rem);
     overflow: hidden;
   }
 
   .disco-canvas {
-    width: min(94%, 23rem);
+    width: 100%;
     margin-top: -2.3rem;
   }
 
   .disco-wire {
-    height: max(1.2rem, calc(min(94vw - 2rem, 23rem) * 0.175 - 2.3rem));
+    height: max(0px, calc(23.33% - 2.3rem));
   }
 
   .disco-glint {
