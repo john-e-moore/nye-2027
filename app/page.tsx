@@ -1,4 +1,7 @@
 import DiscoBall from "./disco-ball";
+import Countdown from "./countdown";
+
+const partyStart = "2026-12-31T20:00:00-05:00";
 
 const menu = {
   Food: [
@@ -10,34 +13,33 @@ const menu = {
   Drinks: ["Champagne", "Espresso martinis", "Spindrift", "Water"],
 };
 
-function Sparkle({ className }: { className?: string }) {
-  return <span aria-hidden="true" className={className}>✦</span>;
+function StoopIcon({ className }: { className: string }) {
+  return (
+    <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none">
+      <path
+        d="M2 20v-3l3-3v-3l3-3V5l3-3 10 3v9l-9 9-10-3 M12 23v-3l3-3v-3l3-3V8l3-3 M2 17l10 3 M5 14l10 3 M5 11l10 3 M8 8l10 3 M8 5l10 3"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export default function Home() {
   return (
     <>
-      <header className="site-header frame" id="top">
-        <a className="wordmark" href="#top">
-          <Sparkle />
-          Stoop Years Eve
-        </a>
-        <nav aria-label="Invitation">
-          <a href="#details">Details</a>
-          <a href="#menu">Menu</a>
-          <a href="#activities">Activities</a>
-        </nav>
-      </header>
-
-      <main className="frame">
+      <main className="frame invitation-page" id="top">
         <section className="hero" aria-labelledby="party-title">
           <div className="hero-copy">
-            <p className="label invitation"><span /> You’re invited</p>
+            <p className="label invitation"><StoopIcon className="invitation-stoop" /> You’re invited</p>
             <h1 id="party-title">Stoop<br /><em>Years Eve</em></h1>
             <p className="welcome">
               Come dressed up, get cozy, and ring in 2027 with us.
               We’ll have a drink waiting for you.
             </p>
+            <Countdown startsAt={partyStart} />
             <a className="details-link label" href="#details">Party details</a>
           </div>
           <DiscoBall />
@@ -48,7 +50,7 @@ export default function Home() {
             <div>
               <dt className="label">When</dt>
               <dd>
-                <time dateTime="2026-12-31T20:00">
+                <time dateTime={partyStart}>
                   Thursday, December 31
                   <span className="detail-note">2026 · 8:00 PM</span>
                 </time>
@@ -67,7 +69,7 @@ export default function Home() {
 
         <section id="menu" className="section section-grid" aria-labelledby="menu-title">
           <div className="section-intro">
-            <Sparkle className="section-sparkle" />
+            <StoopIcon className="section-stoop" />
             <h2 id="menu-title">On the <em>table</em></h2>
           </div>
           <div className="menu-columns">
@@ -88,8 +90,8 @@ export default function Home() {
 
         <section id="activities" className="section section-grid" aria-labelledby="activities-title">
           <div className="section-intro">
-            <Sparkle className="section-sparkle" />
-            <h2 id="activities-title">Before <em>midnight</em></h2>
+            <StoopIcon className="section-stoop" />
+            <h2 id="activities-title">Around the <em>stoop</em></h2>
           </div>
           <div className="activities">
             <div className="activity">
@@ -106,7 +108,7 @@ export default function Home() {
       </main>
 
       <footer className="site-footer frame">
-        <Sparkle className="footer-sparkle" />
+        <StoopIcon className="footer-stoop" />
         <p>See you on the stoop.</p>
         <a className="label" href="#top">Back to top</a>
       </footer>

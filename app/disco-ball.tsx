@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 const size = 520;
 const radius = 158;
@@ -100,7 +100,6 @@ function paint(context: CanvasRenderingContext2D, angle: number) {
 export default function DiscoBall() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const angleRef = useRef(0.2);
-  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -127,7 +126,7 @@ export default function DiscoBall() {
     function updateAnimation() {
       cancelAnimationFrame(animation);
       previousTime = 0;
-      if (visible && !paused && !motionPreference.matches) {
+      if (visible && !motionPreference.matches) {
         animation = requestAnimationFrame(render);
       }
     }
@@ -160,21 +159,13 @@ export default function DiscoBall() {
       visibilityObserver.disconnect();
       motionPreference.removeEventListener("change", updateAnimation);
     };
-  }, [paused]);
+  }, []);
 
   return (
-    <div className={paused ? "disco disco-paused" : "disco"}>
+    <div className="disco">
       <div className="disco-wire" aria-hidden="true" />
       <canvas className="disco-canvas" ref={canvasRef} aria-hidden="true" />
-      <span className="disco-glint" aria-hidden="true">✦</span>
-      <button
-        className="motion-toggle"
-        type="button"
-        aria-label={paused ? "Play disco ball animation" : "Pause disco ball animation"}
-        onClick={() => setPaused(!paused)}
-      >
-        <span aria-hidden="true" className={paused ? "play-icon" : "pause-icon"} />
-      </button>
+      <span className="disco-glint" aria-hidden="true" />
     </div>
   );
 }
