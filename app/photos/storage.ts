@@ -1,9 +1,11 @@
 import { del, get, head, list, put, BlobNotFoundError, type ListBlobResultBlob } from "@vercel/blob";
 import { isPhotoExtension, maxPhotoBytes } from "./formats";
+import { uploaderName, type ManagedPhoto } from "./photo";
 import { toJpeg } from "./to-jpeg";
 
 const removedPhoto = "x";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const encodedNamePattern = /^[A-Za-z0-9_-]{1,240}$/;
 
 function options() {
   return { token: process.env.PHOTO_BLOB_READ_WRITE_TOKEN! };
@@ -13,17 +15,29 @@ function privateOptions() {
   return { ...options(), access: "private" as const };
 }
 
-function reviewedPath(id: string) {
-  return `reviewed/${id}`;
+function namedPhoto(key: string, folder: "gallery" | "incoming") {
+  const [directory, id, filename, extra] = key.split("/");
+  if (directory !== folder || extra !== undefined || !uuidPattern.test(id) || !filename) return null;
+
+  const [encoded, extension, suffix] = filename.split(".");
+  if (!encodedNamePattern.test(encoded) || suffix !== undefined || !extension ||
+      (folder === "gallery" ? extension !== "jpg" : !isPhotoExtension(extension))) return null;
+
+  const name = uploaderName(Buffer.from(encoded, "base64url").toString("utf8"));
+  if (!name || Buffer.from(name).toString("base64url") !== encoded) return null;
+  return { id, encoded, name };
 }
 
-export function isPhotoId(id: string) {
-  return uuidPattern.test(id);
+function legacyId(key: string, folder: "pending" | "reviewed") {
+  const [prefix, filename, extra] = key.split("/");
+  if (prefix !== folder || extra !== undefined || !filename) return null;
+  const [id, extension, suffix] = filename.split(".");
+  if (!uuidPattern.test(id) || suffix !== undefined) return null;
+  return (folder === "pending" ? extension && isPhotoExtension(extension) : extension === undefined) ? id : null;
 }
 
-export function pendingId(filename: string) {
-  const [id, extension, extra] = filename.split(".");
-  if (extra === undefined && isPhotoId(id) && extension && isPhotoExtension(extension)) return id;
+function displayKey(key: string) {
+  return Boolean(namedPhoto(key, "gallery") || legacyId(key, "reviewed"));
 }
 
 async function listPhotos(prefix: string) {
@@ -34,33 +48,47 @@ async function listPhotos(prefix: string) {
     photos.push(...result.blobs);
     cursor = result.hasMore ? result.cursor : undefined;
   } while (cursor);
-  return photos.sort((a, b) =>
-    a.uploadedAt.getTime() - b.uploadedAt.getTime() || a.pathname.localeCompare(b.pathname));
+  return photos;
 }
 
-export async function pendingPhotos() {
-  const [pending, reviewed] = await Promise.all([listPhotos("pending/"), listPhotos("reviewed/")]);
-  const decisions = new Set(reviewed.map((photo) => photo.pathname.slice("reviewed/".length)));
-  return pending.reverse().flatMap((photo) => {
-    const filename = photo.pathname.slice("pending/".length);
-    const id = pendingId(filename);
-    return id && !decisions.has(id) ? [{ filename, uploadedAt: photo.uploadedAt.toISOString() }] : [];
+function galleryEntries(blobs: ListBlobResultBlob[]): ManagedPhoto[] {
+  return blobs.flatMap(({ pathname: key, size, uploadedAt }) => {
+    const named = namedPhoto(key, "gallery");
+    if (size <= removedPhoto.length || (!named && !legacyId(key, "reviewed"))) return [];
+    return [{ key, uploader: named?.name ?? null, uploadedAt: uploadedAt.toISOString() }];
   });
 }
 
-export async function approvedPhotos() {
-  return (await listPhotos("reviewed/")).flatMap((photo) => {
-    const id = photo.pathname.slice("reviewed/".length);
-    return isPhotoId(id) && photo.size > removedPhoto.length ? [id] : [];
+function chronological(a: ManagedPhoto, b: ManagedPhoto) {
+  return a.uploadedAt.localeCompare(b.uploadedAt) || a.key.localeCompare(b.key);
+}
+
+export async function slideshowPhotos() {
+  const [gallery, legacy] = await Promise.all([listPhotos("gallery/"), listPhotos("reviewed/")]);
+  return galleryEntries([...gallery, ...legacy]).sort(chronological)
+    .map(({ key, uploader }) => ({ key, uploader }));
+}
+
+export async function managedPhotos() {
+  const [gallery, legacy, pending] = await Promise.all([
+    listPhotos("gallery/"), listPhotos("reviewed/"), listPhotos("pending/"),
+  ]);
+  const reviewed = new Set(legacy.map(({ pathname }) => legacyId(pathname, "reviewed")));
+  const earlier = pending.flatMap(({ pathname: key, uploadedAt }) => {
+    const id = legacyId(key, "pending");
+    return id && !reviewed.has(id)
+      ? [{ key, uploader: null, uploadedAt: uploadedAt.toISOString(), earlierUpload: true }]
+      : [];
   });
+  return [...galleryEntries([...gallery, ...legacy]), ...earlier].sort(chronological).reverse();
 }
 
 export class UnreadablePhoto extends Error {}
 
-export async function pendingJpeg(filename: string, width: number) {
-  const result = await get(`pending/${filename}`, { ...privateOptions(), useCache: false });
+async function readIncomingJpeg(key: string, width: number) {
+  const result = await get(key, { ...privateOptions(), useCache: false });
   if (result?.statusCode !== 200) return null;
-  if (result.blob.size > maxPhotoBytes) {
+  if (!result.blob.size || result.blob.size > maxPhotoBytes) {
     await result.stream.cancel();
     throw new UnreadablePhoto();
   }
@@ -73,46 +101,89 @@ export async function pendingJpeg(filename: string, width: number) {
   }
 }
 
-async function hasDecision(pathname: string) {
+async function photoMetadata(key: string) {
   try {
-    await head(pathname, options());
-    return true;
+    return await head(key, options());
   } catch (error) {
-    if (error instanceof BlobNotFoundError) return false;
+    if (error instanceof BlobNotFoundError) return null;
     throw error;
   }
 }
 
-export async function reviewPhoto(id: string, filename: string, approve: boolean) {
-  const destination = reviewedPath(id);
-  const source = `pending/${filename}`;
-  if (!(await hasDecision(destination))) {
-    const body = approve ? await pendingJpeg(filename, 2560) : removedPhoto;
-    if (body === null) return false;
+async function removeOriginal(key: string) {
+  try {
+    await del(key, options());
+  } catch (error) {
+    console.error("Could not remove original photo", error);
+  }
+}
 
-    // One immutable key records the first review decision, including concurrent reviews.
+export async function publishPhoto(key: string) {
+  const incoming = namedPhoto(key, "incoming");
+  if (!incoming) return "invalid";
+  // The private JPEG key stores its uploader alongside the image without a separate record.
+  const destination = `gallery/${incoming.id}/${incoming.encoded}.jpg`;
+
+  let existing = await photoMetadata(destination);
+  if (!existing) {
+    let jpeg;
     try {
-      await put(destination, body, {
-        ...privateOptions(),
-        allowOverwrite: false,
-        contentType: approve ? "image/jpeg" : "text/plain",
-      });
+      jpeg = await readIncomingJpeg(key, 2560);
     } catch (error) {
-      if (!(await hasDecision(destination))) throw error;
+      if (error instanceof UnreadablePhoto) await removeOriginal(key);
+      throw error;
+    }
+
+    if (jpeg) {
+      try {
+        await put(destination, jpeg, { ...privateOptions(), allowOverwrite: false, contentType: "image/jpeg" });
+        await removeOriginal(key);
+        return "published";
+      } catch (error) {
+        existing = await photoMetadata(destination);
+        if (!existing) throw error;
+      }
+    } else {
+      // A concurrent request may have published and deleted the original.
+      existing = await photoMetadata(destination);
     }
   }
 
-  // The decision stays in effect even if removing the original needs a retry.
-  try {
-    await del(source, options());
-  } catch (error) {
-    console.error("Could not remove reviewed photo original", error);
+  if (!existing) return "missing";
+  await removeOriginal(key);
+  return existing.contentType === "image/jpeg" ? "published" : "removed";
+}
+
+export async function removePhoto(key: string) {
+  const pendingId = legacyId(key, "pending");
+  if (pendingId) {
+    const destination = `reviewed/${pendingId}`;
+    if (!(await photoMetadata(key))) return false;
+    await put(destination, removedPhoto, { ...privateOptions(), allowOverwrite: true, contentType: "text/plain" });
+    await removeOriginal(key);
+    return true;
+  }
+  if (!displayKey(key)) return false;
+
+  const existing = await photoMetadata(key);
+  if (!existing) return false;
+  if (existing.contentType === "image/jpeg") {
+    // Replacing the bytes also blocks a delayed completion request from restoring the photo.
+    await put(key, removedPhoto, { ...privateOptions(), allowOverwrite: true, contentType: "text/plain" });
   }
   return true;
 }
 
-export async function approvedImage(id: string) {
-  const result = await get(reviewedPath(id), privateOptions());
+export async function photoImage(key: string) {
+  const pendingId = legacyId(key, "pending");
+  if (pendingId) {
+    if (await photoMetadata(`reviewed/${pendingId}`)) return null;
+    const buffer = await readIncomingJpeg(key, 640);
+    return buffer ? new Uint8Array(buffer) : null;
+  }
+  if (!displayKey(key)) return null;
+
+  const result = await get(key, { ...privateOptions(), useCache: false });
   if (result?.statusCode !== 200) return null;
   if (result.blob.contentType === "image/jpeg") return result.stream;
   await result.stream.cancel();
