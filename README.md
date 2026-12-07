@@ -39,7 +39,9 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 The invitation links to `/photos` for guest uploads. The host can review the queue at
 `/photos/host` and open the TV player at `/slideshow`. The same host session works on both
-pages. The player loops through approved photos and checks for additions at the end of each loop.
+pages. The player displays each photo for 10 seconds and shuffles the photos between loops.
+It checks for new approvals every three seconds and plays them before resuming the current
+queue. Guests can scan the QR code beside the photo to open `/photos` on the same deployment.
 
 For a Vercel Preview, connect a dedicated **private** Blob store and add these variables
 for the feature branch:
