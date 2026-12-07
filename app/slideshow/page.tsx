@@ -11,7 +11,7 @@ export default function SlideshowPage() {
   if (!photosEnabled()) notFound();
   return (
     <main className="frame photo-page slideshow-page">
-      <Link href="/photos/host">← Review photos</Link>
+      <Link href="/photos/host">← Manage photos</Link>
       <header>
         <p className="label">Stoop Years Eve</p>
         <h1>2026 flashback</h1>

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { json, readBody, requireSession } from "@/app/photos/auth";
+import { uploaderName } from "@/app/photos/photo";
 import { isPhotoExtension, maxPhotoBytes, photoTypes } from "@/app/photos/formats";
 
 export async function POST(request: Request) {
@@ -11,7 +12,11 @@ export async function POST(request: Request) {
     return json({ error: "Choose a supported image format." }, 400);
   }
 
-  const pathname = `pending/${randomUUID()}.${body.extension}`;
+  const name = uploaderName(body.name);
+  if (!name) return json({ error: "Enter the name you’d like shown on the slideshow." }, 400);
+
+  const encodedName = Buffer.from(name).toString("base64url");
+  const pathname = `incoming/${randomUUID()}/${encodedName}.${body.extension}`;
   const token = await generateClientTokenFromReadWriteToken({
     token: process.env.PHOTO_BLOB_READ_WRITE_TOKEN,
     pathname,
@@ -20,6 +25,7 @@ export async function POST(request: Request) {
     validUntil: Date.now() + 10 * 60 * 1000,
     addRandomSuffix: false,
     allowOverwrite: false,
+    ttlDays: 1,
   });
   return json({ pathname, token });
 }

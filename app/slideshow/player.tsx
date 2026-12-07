@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { photoRequest } from "../photos/request";
-import { advanceSlide, syncApprovals, type Playback } from "./queue";
+import { photoSource, type SlideshowPhoto } from "../photos/photo";
+import { advanceSlide, syncPhotos, type Playback } from "./queue";
 
 const slideInterval = 10_000;
-const approvalRefresh = 3_000;
-const source = (id: string) => `/api/photos/image?approved=${id}`;
+const photoRefresh = 3_000;
 
 // The QR code uses the same origin as the player, including its Preview deployment.
 const subscribeToOrigin = () => () => {};
@@ -15,14 +15,15 @@ const uploadUrl = () => new URL("/photos", window.location.origin).href;
 
 export default function Player() {
   const stage = useRef<HTMLElement>(null);
-  const [playback, setPlayback] = useState<Playback>({ approved: [], queue: null, playing: false });
+  const [playback, setPlayback] = useState<Playback>({ photos: [], queue: null, playing: false });
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
   const guestUpload = useSyncExternalStore(subscribeToOrigin, uploadUrl, () => "");
   const { queue, playing } = playback;
   const current = queue?.[0];
   const next = queue?.[1];
-  const canAdvance = Boolean(next) || playback.approved.length > 1;
+  const uploader = playback.photos.find(({ key }) => key === current)?.uploader;
+  const canAdvance = Boolean(next) || playback.photos.length > 1;
 
   useEffect(() => {
     let active = true;
@@ -30,14 +31,14 @@ export default function Player() {
 
     async function refresh() {
       try {
-        const { photos } = await photoRequest<{ photos: string[] }>("slides");
+        const { photos } = await photoRequest<{ photos: SlideshowPhoto[] }>("slides");
         if (!active) return;
-        setPlayback((previous) => syncApprovals(previous, photos));
+        setPlayback((previous) => syncPhotos(previous, photos));
         setError("");
       } catch (error) {
         if (active) setError(error instanceof Error ? error.message : "Couldn’t load the slideshow.");
       } finally {
-        if (active) timer = window.setTimeout(refresh, approvalRefresh);
+        if (active) timer = window.setTimeout(refresh, photoRefresh);
       }
     }
 
@@ -55,12 +56,6 @@ export default function Player() {
     }, slideInterval);
     return () => window.clearTimeout(timer);
   }, [current, playing, canAdvance]);
-
-  useEffect(() => {
-    if (!next || next === current) return;
-    const image = new Image();
-    image.src = source(next);
-  }, [current, next]);
 
   async function playFullscreen() {
     const element = stage.current;
@@ -87,10 +82,13 @@ export default function Player() {
     <section ref={stage} aria-label="Slideshow player" className={expanded ? "slideshow-stage expanded" : "slideshow-stage"}>
       <div className="slideshow-content">
         {current ? (
-          // eslint-disable-next-line @next/next/no-img-element -- The photo endpoint needs the host's session cookie.
-          <img className="slideshow-photo" src={source(current)} alt="Approved guest photo" />
+          <figure className="slideshow-frame">
+            {/* eslint-disable-next-line @next/next/no-img-element -- The photo endpoint needs the host's session cookie. */}
+            <img className="slideshow-photo" src={photoSource(current)} alt="Guest photo" />
+            {uploader && <figcaption className="slideshow-credit">Photo by <bdi>{uploader}</bdi></figcaption>}
+          </figure>
         ) : (
-          <p className="slideshow-empty" role="status">{error || (queue ? "Approved photos will appear here." : "Loading photos…")}</p>
+          <p className="slideshow-empty" role="status">{error || (queue ? "Guest photos will appear here." : "Loading photos…")}</p>
         )}
         <a className="slideshow-qr" href="/photos" target="_blank" rel="noreferrer">
           {guestUpload && <QRCodeSVG value={guestUpload} title="Scan to add your photos" marginSize={4} level="M" />}

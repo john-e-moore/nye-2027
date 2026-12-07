@@ -14,7 +14,7 @@ export default function UploadPage() {
       <header>
         <p className="label">2026 flashback slideshow</p>
         <h1>Add your photos</h1>
-        <p>Share your favorite moments from 2026. The host will review your photos before they go on the TV.</p>
+        <p>Share your favorite moments from 2026. Your photos will be added to the slideshow on the TV.</p>
       </header>
       <UploadForm />
     </main>
