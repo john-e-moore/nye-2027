@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { photosEnabled } from "./photos/config";
+import "./photos/photos.css";
 import DiscoBall from "./disco-ball";
 import Countdown from "./countdown";
 
@@ -28,6 +31,7 @@ function StoopIcon({ className }: { className: string }) {
 }
 
 export default function Home() {
+  const showPhotos = photosEnabled();
   return (
     <>
       <main className="frame invitation-page" id="top">
@@ -98,9 +102,16 @@ export default function Home() {
               <p>Give a lighter a little party outfit of its own.</p>
             </div>
             <div className="activity">
-              <p className="label coming-soon">Coming soon</p>
+              {!showPhotos && <p className="label coming-soon">Coming soon</p>}
               <h3>2026 flashback slideshow</h3>
-              <p>You’ll be able to upload your favorite photos from 2026 right here.</p>
+              {showPhotos ? (
+                <>
+                  <p>Share your favorite photos from 2026 for the party slideshow.</p>
+                  <Link className="photo-button invitation-photos" href="/photos">Add photos</Link>
+                </>
+              ) : (
+                <p>You’ll be able to upload your favorite photos from 2026 right here.</p>
+              )}
             </div>
           </div>
         </section>

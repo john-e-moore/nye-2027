@@ -34,3 +34,32 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Photo slideshow
+
+The invitation links to `/photos` for guest uploads. The host can manage uploads at
+`/photos/host` and open the TV player at `/slideshow`. The same host session works on both
+pages. The player displays each photo for 10 seconds and shuffles the photos between loops.
+It checks for new photos every three seconds and plays them before resuming the current
+queue. Guests can scan the QR code beside the photo to open `/photos` on the same deployment.
+
+Use separate **private** Blob stores for Preview and Production. The feature activates
+when all four variables are set for the deployment. Scope the production values to
+Production and the test values to the Preview branches that need them.
+
+| Variable | Value |
+| --- | --- |
+| `PHOTO_BLOB_READ_WRITE_TOKEN` | Read/write token for that environment’s private store |
+| `PHOTO_PARTY_CODE` | Shared code for guest uploads |
+| `PHOTO_HOST_PASSWORD` | Separate password for photo management and the slideshow |
+| `PHOTO_SESSION_SECRET` | Random secret used to sign guest and host sessions |
+
+For local testing, put the same four variables in an ignored `.env.local` file and restart
+the dev server. Uploads go directly to Blob, so local testing can use the private Preview
+store without a public callback URL.
+
+Guests can send JPEG, PNG, WebP, AVIF, and HEIC/HEIF photos, up to 20 MiB per photo.
+After upload, the app prepares a resized JPEG with camera metadata stripped and saves the
+guest’s display name alongside it in private Blob storage. The photo enters the slideshow
+automatically. The host can remove it from `/photos/host`. Photos approved in earlier
+Previews still play without a credit. Earlier pending uploads remain available for removal.
