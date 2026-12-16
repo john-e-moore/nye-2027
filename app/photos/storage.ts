@@ -1,4 +1,5 @@
 import { del, get, head, list, put, BlobNotFoundError, type ListBlobResultBlob } from "@vercel/blob";
+import { cacheLife, cacheTag } from "next/cache";
 import { isPhotoExtension, maxPhotoBytes } from "./formats";
 import { uploaderName, type ManagedPhoto } from "./photo";
 import { toJpeg } from "./to-jpeg";
@@ -63,7 +64,13 @@ function chronological(a: ManagedPhoto, b: ManagedPhoto) {
   return a.uploadedAt.localeCompare(b.uploadedAt) || a.key.localeCompare(b.key);
 }
 
+export const slideshowCacheTag = "photo-slideshow";
+
 export async function slideshowPhotos() {
+  "use cache: remote";
+  // Playback polls frequently, while app writes invalidate this cached list immediately.
+  cacheLife({ stale: 30, revalidate: 300, expire: 600 });
+  cacheTag(slideshowCacheTag);
   const [gallery, legacy] = await Promise.all([listPhotos("gallery/"), listPhotos("reviewed/")]);
   return galleryEntries([...gallery, ...legacy]).sort(chronological)
     .map(({ key, uploader }) => ({ key, uploader }));
