@@ -8,6 +8,7 @@ import { advanceSlide, syncPhotos, type Playback } from "./queue";
 
 const slideInterval = 10_000;
 const photoRefresh = 3_000;
+const retryRefresh = 30_000;
 
 // The QR code uses the same origin as the player, including its Preview deployment.
 const subscribeToOrigin = () => () => {};
@@ -30,15 +31,18 @@ export default function Player() {
     let timer: number;
 
     async function refresh() {
+      let delay = photoRefresh;
       try {
+        if (document.hidden) return;
         const { photos } = await photoRequest<{ photos: SlideshowPhoto[] }>("slides");
         if (!active) return;
         setPlayback((previous) => syncPhotos(previous, photos));
         setError("");
       } catch (error) {
+        delay = retryRefresh;
         if (active) setError(error instanceof Error ? error.message : "Couldn’t load the slideshow.");
       } finally {
-        if (active) timer = window.setTimeout(refresh, photoRefresh);
+        if (active && playing) timer = window.setTimeout(refresh, delay);
       }
     }
 
@@ -47,7 +51,7 @@ export default function Player() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [playing]);
 
   useEffect(() => {
     if (!playing || !current || !canAdvance) return;
@@ -84,7 +88,7 @@ export default function Player() {
         {current ? (
           <figure className="slideshow-frame">
             {/* eslint-disable-next-line @next/next/no-img-element -- The photo endpoint needs the host's session cookie. */}
-            <img className="slideshow-photo" src={photoSource(current)} alt="Guest photo" />
+            <img className="slideshow-photo" src={photoSource(current) + "&playback=1"} alt="Guest photo" />
             {uploader && <figcaption className="slideshow-credit">Photo by <bdi>{uploader}</bdi></figcaption>}
           </figure>
         ) : (
