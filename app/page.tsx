@@ -98,8 +98,8 @@ export default function Home() {
           </div>
           <div className="activities">
             <div className="activity">
-              <h3>Lighter wrapping station</h3>
-              <p>Give a lighter a little party outfit of its own.</p>
+              <h3>Custom lighters and magnets station</h3>
+              <p>Make your own magnet or decorate a lighter with comic or magazine clippings.</p>
             </div>
             <div className="activity">
               {!showPhotos && <p className="label coming-soon">Coming soon</p>}
