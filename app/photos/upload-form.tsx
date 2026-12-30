@@ -6,6 +6,7 @@ import { isPhotoExtension, maxBatchPhotos, maxPhotoBytes, photoTypes } from "./f
 import { maxUploaderLength, uploaderName } from "./photo";
 import { PhotoRequestError, photoRequest } from "./request";
 
+const maxParallelUploads = 4;
 const extensions = Object.keys(photoTypes);
 const accept = [...extensions.map((extension) => `.${extension}`), ...new Set(Object.values(photoTypes))].join(",");
 
@@ -41,7 +42,8 @@ export default function UploadForm() {
     }
 
     setBusy(true);
-    const failed: File[] = [];
+    const failures = new Set<File>();
+    const single = files.length === 1;
     let firstFailure = "";
 
     try {
@@ -50,30 +52,33 @@ export default function UploadForm() {
         setVerified(true);
         setCode("");
       }
-      for (const [index, file] of files.entries()) {
+
+      const uploadPhoto = async (file: File) => {
         const extension = fileExtension(file);
         if (!isPhotoExtension(extension) || !file.size || file.size > maxPhotoBytes) {
-          failed.push(file);
-          continue;
+          failures.add(file);
+          return;
         }
-        const label = `Uploading photo ${index + 1} of ${files.length}`;
-        setProgress(label);
         try {
           let upload = staged.current.get(file);
           if (upload?.name !== uploader) {
             const { pathname, token } = await photoRequest<{ pathname: string; token: string }>("upload", {
               extension, name: uploader,
             });
+            // Blob may deliver a throttled progress event after the transfer ends.
+            let transferring = true;
             await put(pathname, file, {
               access: "private",
               token,
               contentType: photoTypes[extension],
-              onUploadProgress: ({ percentage }) => setProgress(`${label} · ${Math.round(percentage)}%`),
-            });
+              onUploadProgress: single ? ({ percentage }) => {
+                if (transferring) setProgress(`Uploading photo · ${Math.round(percentage)}%`);
+              } : undefined,
+            }).finally(() => { transferring = false; });
             upload = { name: uploader, pathname };
             staged.current.set(file, upload);
           }
-          setProgress(`Preparing photo ${index + 1} of ${files.length}…`);
+          if (single) setProgress("Preparing photo…");
           await photoRequest("upload/complete", { pathname: upload.pathname });
           staged.current.delete(file);
         } catch (error) {
@@ -82,9 +87,24 @@ export default function UploadForm() {
             if ([404, 422].includes(error.status)) staged.current.delete(file);
           }
           if (!firstFailure && error instanceof Error) firstFailure = error.message;
-          failed.push(file);
+          failures.add(file);
         }
-      }
+      };
+
+      // Each worker takes the next file as soon as its previous photo finishes.
+      const pending = files.values();
+      let finished = 0;
+      const worker = async () => {
+        for (const file of pending) {
+          await uploadPhoto(file);
+          finished++;
+          if (!single) setProgress(`${finished} of ${files.length} photos processed`);
+        }
+      };
+      setProgress(single ? "Uploading photo…" : `Uploading ${files.length} photos…`);
+      await Promise.all(Array.from({ length: Math.min(maxParallelUploads, files.length) }, worker));
+
+      const failed = files.filter((file) => failures.has(file));
       const sent = files.length - failed.length;
       setFiles(failed);
       setInputKey((value) => value + 1);
