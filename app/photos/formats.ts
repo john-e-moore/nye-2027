@@ -10,7 +10,7 @@ export const photoTypes = {
 
 export type PhotoExtension = keyof typeof photoTypes;
 export const maxPhotoBytes = 20 * 1024 * 1024;
-export const maxBatchPhotos = 12;
+export const maxBatchPhotos = 50;
 
 export function isPhotoExtension(value: string): value is PhotoExtension {
   return Object.hasOwn(photoTypes, value);

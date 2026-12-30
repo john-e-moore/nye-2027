@@ -115,7 +115,7 @@ export default function UploadForm() {
       <p className="photo-hint" id="uploader-name-hint">This name will appear with your photos on the TV.</p>
       <label>
         Choose photos
-        <input key={inputKey} type="file" multiple accept={accept} disabled={busy} aria-describedby="photo-formats"
+        <input key={inputKey} type="file" multiple accept={accept} disabled={busy} aria-describedby="photo-formats photo-limit"
           onChange={(event) => {
             setFiles(Array.from(event.target.files ?? []));
             setMessage("");
@@ -123,12 +123,13 @@ export default function UploadForm() {
           }} />
       </label>
       <p className="photo-hint" id="photo-formats">
-        JPEG, PNG, WebP, AVIF, and HEIC/HEIF. Up to {maxBatchPhotos} at a time, 20 MB each.
+        JPEG, PNG, WebP, AVIF, and HEIC/HEIF. Up to 20 MB each.
       </p>
       {!!files.length && <ul className="photo-files">{files.map((file, index) => <li key={index}>{file.name}</li>)}</ul>}
       <button className="photo-button" disabled={busy || !files.length}>
         {busy ? "Uploading…" : "Add photos"}
       </button>
+      <p className="photo-hint" id="photo-limit">Up to {maxBatchPhotos} photos at a time.</p>
       <p role="status">{progress || message}</p>
       {error && <p role="alert" className="photo-error">{error}</p>}
     </form>

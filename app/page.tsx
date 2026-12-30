@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { photosEnabled } from "./photos/config";
+import { maxBatchPhotos } from "./photos/formats";
 import "./photos/photos.css";
 import DiscoBall from "./disco-ball";
 import Countdown from "./countdown";
@@ -108,6 +109,7 @@ export default function Home() {
                 <>
                   <p>Share your favorite photos from 2026 for the party slideshow.</p>
                   <Link className="photo-button invitation-photos" href="/photos">Add photos</Link>
+                  <p className="photo-hint">Up to {maxBatchPhotos} photos at a time.</p>
                 </>
               ) : (
                 <p>You’ll be able to upload your favorite photos from 2026 right here.</p>
