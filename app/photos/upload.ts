@@ -3,8 +3,15 @@ import { isPhotoExtension, maxPhotoBytes, photoTypes } from "./formats";
 import { PhotoRequestError, photoRequest } from "./request";
 
 type Ticket = { id: string; pathname: string; token: string };
-export type StagedUpload = { name: string; id: string; pathname: string };
-type Report = (message: string, showForBatch?: boolean) => void;
+export type UploadItem = {
+  id: string;
+  file: File;
+  name: string;
+  createdAt: number;
+  order: number;
+  pathname?: string;
+};
+export type Report = (message: string, showForBatch?: boolean) => void;
 
 const attempts = 4;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -14,11 +21,11 @@ async function waitForConnection(report: Report) {
   await new Promise<void>((resolve) => {
     function resume() {
       clearTimeout(timer);
-      window.removeEventListener("online", resume);
+      globalThis.removeEventListener("online", resume);
       resolve();
     }
     const timer = setTimeout(resume, 60_000);
-    window.addEventListener("online", resume);
+    globalThis.addEventListener("online", resume);
   });
   if (!navigator.onLine) throw new PhotoRequestError("You’re offline. Reconnect and try again.", 0);
 }
@@ -76,9 +83,7 @@ export function uploadMessage(error: unknown) {
   return "The connection was interrupted. Check your Wi-Fi or mobile data and try again.";
 }
 
-export async function uploadPhoto(
-  file: File, name: string, staged: WeakMap<File, StagedUpload>, report: Report,
-) {
+export function photoExtension(file: File) {
   const extension = file.name.includes(".") ? file.name.split(".").at(-1)!.toLowerCase()
     : Object.entries(photoTypes).find(([, type]) => type === file.type)?.[0] ?? "";
   if (!file.size) throw new PhotoRequestError("This file is empty. Choose the original photo.", 400);
@@ -89,18 +94,25 @@ export async function uploadPhoto(
     throw new PhotoRequestError("Unsupported file type. Choose a JPEG, PNG, WebP, AVIF or HEIC/HEIF photo.", 415);
   }
 
-  let upload = staged.get(file);
-  if (upload?.name !== name) upload = undefined;
-  let sendFile = !upload;
+  return extension;
+}
+
+export async function uploadPhoto(
+  item: UploadItem, report: Report, onStart?: (path: string) => Promise<unknown>,
+) {
+  const { file, name } = item;
+  const extension = photoExtension(file);
+  let sendFile = !item.pathname;
 
   await retry(async () => {
     let transferError: unknown;
-    if (!upload || sendFile) {
+    if (!item.pathname || sendFile) {
       report("Starting upload…");
-      const resending = Boolean(upload);
-      const { id, pathname, token } = await post<Ticket>("upload", { extension, name, retryId: upload?.id });
-      upload = { id, name, pathname };
-      staged.set(file, upload);
+      const resending = Boolean(item.pathname);
+      const { pathname, token } = await post<Ticket>("upload", { extension, name, retryId: item.id });
+      // Commit the destination before sending any bytes, even on the first attempt.
+      await onStart?.(pathname);
+      item.pathname = pathname;
       sendFile = false;
       let transferring = true;
       try {
@@ -123,8 +135,7 @@ export async function uploadPhoto(
 
     report(transferError ? "Checking upload…" : "Preparing photo…");
     try {
-      await post("upload/complete", { pathname: upload.pathname });
-      staged.delete(file);
+      await post("upload/complete", { pathname: item.pathname });
     } catch (error) {
       if (error instanceof PhotoRequestError && error.status === 404) {
         // Only resend bytes if the server couldn't find either the original or the JPEG.

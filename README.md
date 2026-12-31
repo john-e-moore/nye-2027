@@ -68,8 +68,18 @@ The uploader runs two transfers at once on phones and four on desktop. Failed re
 get up to three automatic retries. A retry checks the existing upload before resending
 the file. In production, Blob also sends a signed notification to
 `/api/photos/upload/recover` on `VERCEL_PROJECT_PRODUCTION_URL`. This lets the server
-finish photos already in storage if the browser goes away. Keep the tab open until
-the batch finishes because files still on the phone need the browser to send them.
+finish photos already in storage if the browser goes away.
+
+After sign-in, the browser saves the selected files, uploader name and stable IDs in
+IndexedDB before starting transfers. Each confirmed upload is removed. Unfinished
+entries expire after 24 hours and are deleted on the next queue check. Guests can
+clear pending uploads on the form. No party code or upload token is stored in the queue.
+
+The upload page resumes the batch in the same browser on return or reconnection.
+An expired session requires the party code again. A service worker attempts to keep
+sending queued photos when the page is hidden. Background execution depends on the
+browser and device. If local storage is unavailable, the form warns guests to stay
+on the page. Use `npm run dev` and `npm run build` to generate the worker before Next.js starts.
 
 Run `npx playwright install chromium` once, then `npx playwright test` for the upload
 checks. These start a local Next.js dev server and simulate storage without using
