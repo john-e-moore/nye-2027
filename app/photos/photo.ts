@@ -2,6 +2,7 @@ export type SlideshowPhoto = { key: string; uploader: string | null };
 export type ManagedPhoto = SlideshowPhoto & { uploadedAt: string; earlierUpload?: boolean };
 
 export const maxUploaderLength = 60;
+export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function uploaderName(value: unknown) {
   if (typeof value !== "string") return null;

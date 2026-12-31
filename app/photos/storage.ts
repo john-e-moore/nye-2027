@@ -1,11 +1,10 @@
 import { del, get, head, list, put, BlobNotFoundError, type ListBlobResultBlob } from "@vercel/blob";
 import { cacheLife, cacheTag } from "next/cache";
 import { isPhotoExtension, maxPhotoBytes } from "./formats";
-import { uploaderName, type ManagedPhoto } from "./photo";
+import { uploaderName, uuidPattern, type ManagedPhoto } from "./photo";
 import { toJpeg } from "./to-jpeg";
 
 const removedPhoto = "x";
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const encodedNamePattern = /^[A-Za-z0-9_-]{1,240}$/;
 
 function options() {
@@ -95,16 +94,22 @@ export class UnreadablePhoto extends Error {}
 async function readIncomingJpeg(key: string, width: number) {
   const result = await get(key, { ...privateOptions(), useCache: false });
   if (result?.statusCode !== 200) return null;
-  if (!result.blob.size || result.blob.size > maxPhotoBytes) {
+  if (result.blob.size > maxPhotoBytes) {
     await result.stream.cancel();
-    throw new UnreadablePhoto();
+    throw new UnreadablePhoto("Choose a photo under 20 MB.");
   }
 
   const input = Buffer.from(await new Response(result.stream).arrayBuffer());
+  if (input.length > maxPhotoBytes) throw new UnreadablePhoto("Choose a photo under 20 MB.");
+  if (result.blob.size && input.length !== result.blob.size) throw new Error("Incomplete photo download");
   try {
     return await toJpeg(input, width);
-  } catch {
-    throw new UnreadablePhoto();
+  } catch (error) {
+    if (error instanceof Error && /pixel limit|Photo is too large/i.test(error.message)) {
+      throw new UnreadablePhoto("This photo exceeds 55 megapixels. Choose a lower-resolution copy.");
+    }
+    if (error instanceof Error && /out of memory|allocation failed|ENOMEM/i.test(error.message)) throw error;
+    throw new UnreadablePhoto("Couldn’t open this image. Try saving a new copy as a JPEG.");
   }
 }
 
@@ -125,9 +130,11 @@ async function removeOriginal(key: string) {
   }
 }
 
-export async function publishPhoto(key: string) {
+export async function publishPhoto(key: string, recovery = false) {
   const incoming = namedPhoto(key, "incoming");
   if (!incoming) return "invalid";
+  // The browser normally finishes first and removes the original.
+  if (recovery && !(await photoMetadata(key))) return "missing";
   // The private JPEG key stores its uploader alongside the image without a separate record.
   const destination = `gallery/${incoming.id}/${incoming.encoded}.jpg`;
 

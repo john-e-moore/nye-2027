@@ -1,17 +1,35 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { put } from "@vercel/blob/client";
-import { isPhotoExtension, maxBatchPhotos, maxPhotoBytes, photoTypes } from "./formats";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { maxBatchPhotos, photoTypes } from "./formats";
 import { maxUploaderLength, uploaderName } from "./photo";
-import { PhotoRequestError, photoRequest } from "./request";
+import { PhotoRequestError } from "./request";
+import { startSession, uploadMessage, uploadPhoto, type StagedUpload } from "./upload";
 
-const maxParallelUploads = 4;
 const extensions = Object.keys(photoTypes);
 const accept = [...extensions.map((extension) => `.${extension}`), ...new Set(Object.values(photoTypes))].join(",");
 
-function fileExtension(file: File) {
-  return file.name.includes(".") ? file.name.split(".").at(-1)!.toLowerCase() : "";
+function useUploadWakeLock(busy: boolean) {
+  useEffect(() => {
+    if (!busy) return;
+    let done = false;
+    let lock: WakeLockSentinel | undefined;
+    async function keepAwake() {
+      if (document.hidden || !navigator.wakeLock || (lock && !lock.released)) return;
+      try {
+        const next = await navigator.wakeLock.request("screen");
+        if (done) await next.release();
+        else lock = next;
+      } catch { /* Battery saver or the browser may deny the request. */ }
+    }
+    void keepAwake();
+    document.addEventListener("visibilitychange", keepAwake);
+    return () => {
+      done = true;
+      document.removeEventListener("visibilitychange", keepAwake);
+      void lock?.release().catch(() => {});
+    };
+  }, [busy]);
 }
 
 export default function UploadForm() {
@@ -19,12 +37,14 @@ export default function UploadForm() {
   const [inputKey, setInputKey] = useState(0);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
-  const staged = useRef(new WeakMap<File, { name: string; pathname: string }>());
+  const staged = useRef(new WeakMap<File, StagedUpload>());
   const [verified, setVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [issues, setIssues] = useState(new Map<File, string>());
+  useUploadWakeLock(busy);
 
   async function uploadPhotos(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,76 +62,57 @@ export default function UploadForm() {
     }
 
     setBusy(true);
-    const failures = new Set<File>();
+    setIssues(new Map());
+    const failures = new Map<File, string>();
     const single = files.length === 1;
-    let firstFailure = "";
-
+    let paused = "";
     try {
       if (!verified) {
-        await photoRequest("session", { role: "guest", value: code.trim() });
+        setProgress("Checking party code…");
+        await startSession(code.trim(), setProgress);
         setVerified(true);
         setCode("");
       }
 
-      const uploadPhoto = async (file: File) => {
-        const extension = fileExtension(file);
-        if (!isPhotoExtension(extension) || !file.size || file.size > maxPhotoBytes) {
-          failures.add(file);
-          return;
-        }
-        try {
-          let upload = staged.current.get(file);
-          if (upload?.name !== uploader) {
-            const { pathname, token } = await photoRequest<{ pathname: string; token: string }>("upload", {
-              extension, name: uploader,
-            });
-            // Blob may deliver a throttled progress event after the transfer ends.
-            let transferring = true;
-            await put(pathname, file, {
-              access: "private",
-              token,
-              contentType: photoTypes[extension],
-              onUploadProgress: single ? ({ percentage }) => {
-                if (transferring) setProgress(`Uploading photo · ${Math.round(percentage)}%`);
-              } : undefined,
-            }).finally(() => { transferring = false; });
-            upload = { name: uploader, pathname };
-            staged.current.set(file, upload);
-          }
-          if (single) setProgress("Preparing photo…");
-          await photoRequest("upload/complete", { pathname: upload.pathname });
-          staged.current.delete(file);
-        } catch (error) {
-          if (error instanceof PhotoRequestError) {
-            if (error.status === 401) setVerified(false);
-            if ([404, 422].includes(error.status)) staged.current.delete(file);
-          }
-          if (!firstFailure && error instanceof Error) firstFailure = error.message;
-          failures.add(file);
-        }
-      };
-
-      // Each worker takes the next file as soon as its previous photo finishes.
       const pending = files.values();
       let finished = 0;
       const worker = async () => {
         for (const file of pending) {
-          await uploadPhoto(file);
+          if (paused) {
+            failures.set(file, paused);
+            continue;
+          }
+          try {
+            await uploadPhoto(file, uploader, staged.current, (status, showForBatch) => {
+              if (single) setProgress(status);
+              else if (showForBatch) setProgress(`${finished} of ${files.length} processed. ${status}`);
+            });
+          } catch (error) {
+            if (error instanceof PhotoRequestError && error.status === 401) {
+              paused = "Enter the party code again to finish uploading.";
+              setVerified(false);
+            }
+            if (!navigator.onLine) paused = uploadMessage(error);
+            failures.set(file, uploadMessage(error));
+          }
           finished++;
           if (!single) setProgress(`${finished} of ${files.length} photos processed`);
         }
       };
+      const mobile = window.matchMedia("(pointer: coarse), (max-width: 768px)").matches;
+      const workers = Math.min(mobile ? 2 : 4, files.length);
       setProgress(single ? "Uploading photo…" : `Uploading ${files.length} photos…`);
-      await Promise.all(Array.from({ length: Math.min(maxParallelUploads, files.length) }, worker));
+      await Promise.all(Array.from({ length: workers }, worker));
 
       const failed = files.filter((file) => failures.has(file));
       const sent = files.length - failed.length;
       setFiles(failed);
+      setIssues(failures);
       setInputKey((value) => value + 1);
       if (sent) setMessage(`${sent} ${sent === 1 ? "photo" : "photos"} added to the slideshow. Thank you!`);
-      if (failed.length) setError(`${failed.length} couldn’t be added. ${firstFailure || "Check the format and size, then retry or choose new photos."}`);
+      if (failed.length) setError(`${failed.length} couldn’t be added. See the details beside each file.`);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Couldn’t start the upload.");
+      setError(uploadMessage(error));
     } finally {
       setProgress("");
       setBusy(false);
@@ -138,6 +139,7 @@ export default function UploadForm() {
         <input key={inputKey} type="file" multiple accept={accept} disabled={busy} aria-describedby="photo-formats photo-limit"
           onChange={(event) => {
             setFiles(Array.from(event.target.files ?? []));
+            setIssues(new Map());
             setMessage("");
             setError("");
           }} />
@@ -145,11 +147,21 @@ export default function UploadForm() {
       <p className="photo-hint" id="photo-formats">
         JPEG, PNG, WebP, AVIF, and HEIC/HEIF. Up to 20 MB each.
       </p>
-      {!!files.length && <ul className="photo-files">{files.map((file, index) => <li key={index}>{file.name}</li>)}</ul>}
+      {!!files.length && (
+        <ul className="photo-files">
+          {files.map((file, index) => (
+            <li key={index}>
+              {file.name}
+              {issues.has(file) && <div className="photo-error">{issues.get(file)}</div>}
+            </li>
+          ))}
+        </ul>
+      )}
       <button className="photo-button" disabled={busy || !files.length}>
-        {busy ? "Uploading…" : "Add photos"}
+        {busy ? "Uploading…" : issues.size ? "Retry remaining photos" : "Add photos"}
       </button>
       <p className="photo-hint" id="photo-limit">Up to {maxBatchPhotos} photos at a time.</p>
+      {busy && <p className="photo-hint">Keep this page open until your photos are added.</p>}
       <p role="status">{progress || message}</p>
       {error && <p role="alert" className="photo-error">{error}</p>}
     </form>

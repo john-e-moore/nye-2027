@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { json, readBody, requireSession } from "@/app/photos/auth";
-import { uploaderName } from "@/app/photos/photo";
+import { uploaderName, uuidPattern } from "@/app/photos/photo";
 import { isPhotoExtension, maxPhotoBytes, photoTypes } from "@/app/photos/formats";
 
 export async function POST(request: Request) {
@@ -16,7 +16,11 @@ export async function POST(request: Request) {
   if (!name) return json({ error: "Enter the name you’d like shown on the slideshow." }, 400);
 
   const encodedName = Buffer.from(name).toString("base64url");
-  const pathname = `incoming/${randomUUID()}/${encodedName}.${body.extension}`;
+  // Keep the same destination even when a delayed upload needs a fresh token.
+  const id = body.retryId ?? randomUUID();
+  if (typeof id !== "string" || !uuidPattern.test(id)) return json({ error: "Invalid upload ID." }, 400);
+  const pathname = `incoming/${id}/${encodedName}.${body.extension}`;
+  const domain = process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL;
   const token = await generateClientTokenFromReadWriteToken({
     token: process.env.PHOTO_BLOB_READ_WRITE_TOKEN,
     pathname,
@@ -26,6 +30,10 @@ export async function POST(request: Request) {
     addRandomSuffix: false,
     allowOverwrite: false,
     ttlDays: 1,
+    onUploadCompleted: domain ? {
+      callbackUrl: `https://${domain}/api/photos/upload/recover`,
+      tokenPayload: pathname,
+    } : undefined,
   });
-  return json({ pathname, token });
+  return json({ id, pathname, token });
 }

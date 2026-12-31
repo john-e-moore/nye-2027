@@ -72,8 +72,15 @@
 }
 
 .photo-files {
+  max-height: 12rem;
+  overflow-y: auto;
   padding-inline-start: 1.25rem;
   overflow-wrap: anywhere;
+}
+
+.photo-files .photo-error {
+  margin: 0.15rem 0 0.65rem;
+  font-size: 0.9rem;
 }
 
 .photo-form p:empty,

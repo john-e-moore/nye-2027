@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     return json({ error: "Invalid photo upload." }, 400);
   } catch (error) {
     if (error instanceof UnreadablePhoto) {
-      return json({ error: "This file couldn’t be opened as a supported photo." }, 422);
+      return json({ error: error.message }, 422);
     }
     const unavailable = storageUnavailable(error);
     if (unavailable) return unavailable;

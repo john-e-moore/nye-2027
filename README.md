@@ -63,3 +63,14 @@ After upload, the app prepares a resized JPEG with camera metadata stripped and 
 guest’s display name alongside it in private Blob storage. The photo enters the slideshow
 automatically. The host can remove it from `/photos/host`. Photos approved in earlier
 Previews still play without a credit. Earlier pending uploads remain available for removal.
+
+The uploader runs two transfers at once on phones and four on desktop. Failed requests
+get up to three automatic retries. A retry checks the existing upload before resending
+the file. In production, Blob also sends a signed notification to
+`/api/photos/upload/recover` on `VERCEL_PROJECT_PRODUCTION_URL`. This lets the server
+finish photos already in storage if the browser goes away. Keep the tab open until
+the batch finishes because files still on the phone need the browser to send them.
+
+Run `npx playwright install chromium` once, then `npx playwright test` for the upload
+checks. These start a local Next.js dev server and simulate storage without using
+party credentials or writing to a live slideshow.
